@@ -20,6 +20,20 @@ class Request extends BaseRequest implements SingletonInterface
     public static function buildInstance()
     {
         $instance = static::createFromGlobals();
+
+        if (static::globalsSlashedByWordPress()) {
+            // wp_magic_quotes() has run: give back the values exactly as the client sent them,
+            // whatever the moment the shared request is first built.
+            $instance->query->replace(wp_unslash($instance->query->all()));
+            $instance->cookies->replace(wp_unslash($instance->cookies->all()));
+            $instance->server->replace(wp_unslash($instance->server->all()));
+            $instance->headers->replace($instance->server->getHeaders());
+            if (!\in_array($instance->server->get('REQUEST_METHOD'), ['PUT', 'DELETE', 'PATCH', 'QUERY'], true)) {
+                // For these methods Symfony parsed php://input itself: that body was never slashed.
+                $instance->request->replace(wp_unslash($instance->request->all()));
+            }
+        }
+
         if (!$instance->hasSession()) {
             // Lazy: building the request runs on every page and must not change PHP's session
             // settings (cache limiter, save handler) for the whole site. The session is created
@@ -38,5 +52,15 @@ class Request extends BaseRequest implements SingletonInterface
         }
 
         return $instance;
+    }
+
+    /**
+     * wp_magic_quotes() runs right after do_action('plugins_loaded') (wp-settings.php).
+     * During plugins_loaded callbacks, did_action() already returns 1 but the globals are not slashed yet.
+     */
+    protected static function globalsSlashedByWordPress(): bool
+    {
+        return \function_exists('did_action') && \function_exists('doing_action')
+            && did_action('plugins_loaded') > 0 && !doing_action('plugins_loaded');
     }
 }
