@@ -53,7 +53,7 @@ class Result implements \JsonSerializable
      */
     public function getData($key = '')
     {
-        if (!empty($key)) {
+        if ($key !== '' && $key !== null) {
             return isset($this->data[$key]) ? $this->data[$key] : null;
         } else {
             return $this->data;
@@ -90,16 +90,20 @@ class Result implements \JsonSerializable
         return $vars;
     }
 
+    /** "<", ">", "&" and quotes are never emitted raw; invalid UTF-8 becomes U+FFFD instead of an empty body. */
+    private const JSON_FLAGS = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+        | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR;
+
     /**
      * @return string
      */
     public function __toString()
     {
-        return json_encode($this);
+        return json_encode($this, self::JSON_FLAGS) ?: '{}';
     }
 
     public function toArray()
     {
-        return json_decode(json_encode($this), true);
+        return json_decode((string) $this, true) ?? [];
     }
 }
