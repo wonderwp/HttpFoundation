@@ -8,6 +8,18 @@ use Symfony\Component\HttpFoundation\Session\Storage\NativeSessionStorage;
 use WonderWp\Component\DependencyInjection\SingletonInterface;
 use WonderWp\Component\DependencyInjection\SingletonTrait;
 
+/**
+ * The shared HTTP request (Symfony's Request), built once per PHP request.
+ *
+ * Trust contract:
+ * - every value is raw, exactly as sent by the client: sanitize on input, escape on output;
+ * - prefer ->query / ->request / ->cookies over get() (deprecated in Symfony 7.4: it can return arrays
+ *   and lets a URL parameter override a POST field);
+ * - scalar getters throw BadRequestException on malformed input (array instead of string, "abc" for getInt());
+ * - getMethod() honours the X-HTTP-Method-Override header on POST requests;
+ * - getHost(), getUri() and getClientIp() come from the client (no trusted hosts or proxies are configured):
+ *   build URLs with home_url(), not from the request.
+ */
 class Request extends BaseRequest implements SingletonInterface
 {
     use SingletonTrait;
