@@ -17,7 +17,7 @@
   ],
   "require": {
     "php": "^8.3",
-    "symfony/http-foundation": "^7.4",
+    "symfony/http-foundation": "^7.4.27",
     "wonderwp/dependency-injection": "dev-feature/php_8"
   },
   "require-dev": {
