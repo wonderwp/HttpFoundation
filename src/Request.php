@@ -34,16 +34,7 @@ class Request extends BaseRequest implements SingletonInterface
         $instance = static::createFromGlobals();
 
         if (static::globalsSlashedByWordPress()) {
-            // wp_magic_quotes() has run: give back the values exactly as the client sent them,
-            // whatever the moment the shared request is first built.
-            $instance->query->replace(wp_unslash($instance->query->all()));
-            $instance->cookies->replace(wp_unslash($instance->cookies->all()));
-            $instance->server->replace(wp_unslash($instance->server->all()));
-            $instance->headers->replace($instance->server->getHeaders());
-            if (!\in_array($instance->server->get('REQUEST_METHOD'), ['PUT', 'DELETE', 'PATCH', 'QUERY'], true)) {
-                // For these methods Symfony parsed php://input itself: that body was never slashed.
-                $instance->request->replace(wp_unslash($instance->request->all()));
-            }
+            static::unslashGlobals($instance);
         }
 
         if (!$instance->hasSession()) {
@@ -51,15 +42,7 @@ class Request extends BaseRequest implements SingletonInterface
             // settings (cache limiter, save handler) for the whole site. The session is created
             // on the first getSession() only.
             $instance->setSessionFactory(static function (): Session {
-                return new Session(new NativeSessionStorage([
-                    // Keep PHP's anti-cache headers: Symfony's default '' relies on a listener WordPress does not have.
-                    'cache_limiter'   => (string) ini_get('session.cache_limiter'),
-                    'cache_expire'    => (int) ini_get('session.cache_expire'),
-                    // HTTPF-006
-                    'cookie_httponly' => true,
-                    'cookie_samesite' => 'Lax',
-                    'cookie_secure'   => function_exists('is_ssl') && is_ssl(),
-                ]));
+                return new Session(new NativeSessionStorage(static::sessionStorageOptions()));
             });
         }
 
@@ -74,5 +57,36 @@ class Request extends BaseRequest implements SingletonInterface
     {
         return \function_exists('did_action') && \function_exists('doing_action')
             && did_action('plugins_loaded') > 0 && !doing_action('plugins_loaded');
+    }
+
+    /**
+     * wp_magic_quotes() has run: give back the values exactly as the client sent them,
+     * whatever the moment the shared request is first built.
+     */
+    protected static function unslashGlobals(BaseRequest $instance): void
+    {
+        $instance->query->replace(wp_unslash($instance->query->all()));
+        $instance->cookies->replace(wp_unslash($instance->cookies->all()));
+        $instance->server->replace(wp_unslash($instance->server->all()));
+        $instance->headers->replace($instance->server->getHeaders());
+        if (!\in_array($instance->server->get('REQUEST_METHOD'), ['PUT', 'DELETE', 'PATCH', 'QUERY'], true)) {
+            // For these methods Symfony parsed php://input itself: that body was never slashed.
+            $instance->request->replace(wp_unslash($instance->request->all()));
+        }
+    }
+
+    /**
+     * HTTPF-006: harden the session cookie, and keep PHP's anti-cache headers
+     * (Symfony's own default of '' relies on a listener WordPress does not have).
+     */
+    protected static function sessionStorageOptions(): array
+    {
+        return [
+            'cache_limiter'   => (string) ini_get('session.cache_limiter'),
+            'cache_expire'    => (int) ini_get('session.cache_expire'),
+            'cookie_httponly' => true,
+            'cookie_samesite' => 'Lax',
+            'cookie_secure'   => function_exists('is_ssl') && is_ssl(),
+        ];
     }
 }

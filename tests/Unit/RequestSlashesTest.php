@@ -83,6 +83,49 @@ namespace WonderWp\Component\HttpFoundation\Tests\Unit {
             $this->assertSame("O\\'Brien", $instance->request->get('t'));
         }
 
+        public function testUnslashGlobalsRebuildsHeadersFromTheUnslashedServerBag(): void
+        {
+            $instance = Request::create('/', 'GET');
+            $instance->query->replace(['q' => "O\\'Brien"]);
+            $instance->cookies->replace(['c' => "O\\'Brien"]);
+            $instance->server->set('HTTP_X_PROBE', "header\\'value");
+
+            $this->callUnslashGlobals($instance);
+
+            $this->assertSame("O'Brien", $instance->query->get('q'));
+            $this->assertSame("O'Brien", $instance->cookies->get('c'));
+            $this->assertSame("header'value", $instance->headers->get('x-probe'));
+        }
+
+        public function testUnslashGlobalsLeavesTheBodyBagAloneForBodylessMethods(): void
+        {
+            $instance = Request::create('/', 'PUT');
+            $instance->request->replace(['t' => "O\\'Brien"]);
+
+            $this->callUnslashGlobals($instance);
+
+            // PUT: Symfony parsed php://input itself, so that body was never slashed.
+            $this->assertSame("O\\'Brien", $instance->request->get('t'));
+        }
+
+        public function testUnslashGlobalsUnslashesTheBodyBagForOtherMethods(): void
+        {
+            $instance = Request::create('/', 'POST');
+            $instance->request->replace(['t' => "O\\'Brien"]);
+
+            $this->callUnslashGlobals($instance);
+
+            $this->assertSame("O'Brien", $instance->request->get('t'));
+        }
+
+        private function callUnslashGlobals($instance): void
+        {
+            $reflection = new \ReflectionClass(Request::class);
+            $method = $reflection->getMethod('unslashGlobals');
+            $method->setAccessible(true);
+            $method->invoke(null, $instance);
+        }
+
         private function resetRequestSingleton(): void
         {
             $reflection = new \ReflectionClass(Request::class);

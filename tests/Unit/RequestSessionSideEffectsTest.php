@@ -56,6 +56,30 @@ final class RequestSessionSideEffectsTest extends TestCase
         $this->assertSame('Lax', ini_get('session.cookie_samesite'));
     }
 
+    #[RunInSeparateProcess]
+    public function testSessionStorageOptionsKeepsPhpsAntiCacheSettingAndSetsCookieFlags(): void
+    {
+        ini_set('session.cache_limiter', 'nocache');
+        ini_set('session.cache_expire', '180');
+
+        $options = $this->callSessionStorageOptions();
+
+        $this->assertSame('nocache', $options['cache_limiter']);
+        $this->assertSame(180, $options['cache_expire']);
+        $this->assertTrue($options['cookie_httponly']);
+        $this->assertSame('Lax', $options['cookie_samesite']);
+        $this->assertFalse($options['cookie_secure']);
+    }
+
+    private function callSessionStorageOptions(): array
+    {
+        $reflection = new \ReflectionClass(Request::class);
+        $method = $reflection->getMethod('sessionStorageOptions');
+        $method->setAccessible(true);
+
+        return $method->invoke(null);
+    }
+
     private function resetRequestSingleton(): void
     {
         $reflection = new \ReflectionClass(Request::class);
